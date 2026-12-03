@@ -9,8 +9,8 @@ Only 600 nm film, 300 nm etch and an actual 63° sidewall angle are retained: 24
 - JNULib_TFLN_BlackBox：同一批 24 个固定器件的独立黑盒汇总库。
 - JNULib_TFLN_pcell：九个公开参数化器件，几何实现和默认尺寸保持不变。
 
-三个 Library 仅在选择 JNU_MWP_TFLN_PDK Technology 时显示。更新后保存当前工作并重启 KLayout，清除旧会话缓存的其他工艺库。菜单保留中英文并列，共 23 项动作，只有一个工艺总览入口。
-All three libraries are scoped to JNU_MWP_TFLN_PDK. Save work and restart KLayout after updating to clear old process libraries cached in the session. The 23 menu actions remain bilingual and offer one process overview.
+三个 Library 仅在选择 JNU_MWP_TFLN_PDK Technology 时显示。更新后保存当前工作并重启 KLayout，清除旧会话缓存的其他工艺库。菜单保留中英文并列，共 24 项动作，只有一个工艺总览入口。
+All three libraries are scoped to JNU_MWP_TFLN_PDK. Save work and restart KLayout after updating to clear old process libraries cached in the session. The 24 menu actions remain bilingual and offer one process overview.
 
 ## 放置与端口 / Placement and ports
 
@@ -37,3 +37,11 @@ MMI-04 偏振和 EC-04-TM 包层待确认，详见[器件索引](DEVICE_INDEX.md
 
 稳定 main 已包含当前 600/300 nm、63° 器件集合和芯片层栈说明，按仓库 README 安装。版本开发分支每次合入 main 后自动递增小版本号，当前开发分支见分支列表。更新前保留本地修改，更新完成后重启 KLayout。
 Stable main includes the current 600/300 nm, 63-degree device set and chip-stack documentation. Follow the repository README for installation. Version development branches advance after merging into main; use the branch list to find the current name. Preserve local changes and restart KLayout after updating.
+
+## 版图与本机白盒更新 / Layout and local library updates
+
+“生成单元覆盖框 / Generate Cell Blocks”按 LN 工艺实体的递归边界在 202/0 画框。可选当前单元、所选实例对应单元或直接子单元，重复生成会保留手绘框。Layer Exclude 支持 201/0 深槽和 202/0 避让区。长度工具可计入独立 90° 弯和普通 Spiral。
+Cell Blocks uses recursive LN process bounds on layer 202/0. Layer Exclude supports DeepTrench and KeepOut. Length tools include standalone bends and ordinary spirals.
+
+若需直接读取授权白盒，可在 KLayout 用户配置目录的 `jnu_tfln_whitebox_source.json` 中，将 `gds_directory` 设为本机完整 LN 白盒目录的绝对路径，然后重载。验证失败时使用原有安装。启动检查只对已安装且有权限读取的 LN 白盒仓库提示更新。
+To use an authorized source directly, set `gds_directory` in the local configuration file and reload. The dedicated blackbox library always loads public interfaces.

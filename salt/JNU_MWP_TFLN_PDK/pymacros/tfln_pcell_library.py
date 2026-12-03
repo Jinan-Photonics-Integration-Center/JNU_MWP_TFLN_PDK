@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-# 时间: 2026-10
+# 时间: 2026-12
 """独立注册从 SOI PDK 移植的九个公开参数化器件。"""
 from pathlib import Path
 import pya
 
+from tfln_pcell_core import taper_defaults
 from tfln_pcells import (Bend90deg, MicroringDoubleBus, ArchimedeanSpiral,
                          PaperclipSpiral, PaperclipSpiralWithCompositeWaveguide,
                          Taper, SBendWaveguide, StraightWaveguide, WaveguideBump)
@@ -34,7 +35,8 @@ class TFLNPCellLibrary(pya.Library):
         self.layout().dbu = 0.0001
         self.add_technology(TECHNOLOGY_NAME)
         for name, factory in FACTORIES:
-            self.layout().register_pcell(name, localize_pcell_declaration(factory()))
+            declaration = factory(use_last_parameters=True) if factory is Taper else factory()
+            self.layout().register_pcell(name, localize_pcell_declaration(declaration))
         self.register(LIBRARY_NAME)
 
 
@@ -49,6 +51,7 @@ def register_pcell_library(force_reload=False):
             existing.add_technology(TECHNOLOGY_NAME)
             return existing
     library = TFLNPCellLibrary()
+    taper_defaults.install()
     _LIBRARIES.append(library)
     if force_reload:
         library.refresh()

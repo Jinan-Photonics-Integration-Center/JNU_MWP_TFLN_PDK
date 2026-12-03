@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 时间: 2026-10
+# 时间: 2026-12
 """用临时 Git 仓库验证安装、更新和保留原文件；原生 KLayout 再验收 Qt 后台任务。"""
 import importlib.util
 import json
@@ -63,6 +63,7 @@ def verify_private(git, base):
     assert not repository.resolve().is_relative_to(package.resolve())
     assert "1 个器件" in installer.activate_private(home, repository)
     active = home / "jnu_private/JNU_MWP_TFLN_PDK/active.json"
+    assert installer.probe_private_update(home) is None
     original = active.read_bytes()
     # 用本地可读取的旧地址模拟转移：验证后才将 origin 改为规范地址。
     alias = base / "old private remote"
@@ -80,6 +81,8 @@ def verify_private(git, base):
     (seed / "manifest.json").write_text(json.dumps(wrong), encoding="utf-8")
     installer._git(git, seed, "add", ".")
     installer._git(git, seed, "commit", "-m", "Invalid catalog")
+    assert installer.probe_private_update(home) == (installer._git(git, repository, "rev-parse", "HEAD"),
+                                                  installer._git(git, seed, "rev-parse", "HEAD"))
     reject(lambda: installer.install_private(home), "有效的 TFLN 白盒")
     assert active.read_bytes() == current
     (seed / "manifest.json").write_text(json.dumps(catalog), encoding="utf-8")

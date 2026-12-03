@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 时间: 2026-10
+# 时间: 2026-12
 import json
 import sys
 import os
@@ -35,7 +35,7 @@ try:
     data = actions.manifest()
     window = pya.Application.instance().main_window()
     assert window is not None
-    assert len(libraries) == 3 and len(menu._ACTIONS) == 23
+    assert len(libraries) == 3 and len(menu._ACTIONS) == 24
     assert all(l.technologies() == [TECHNOLOGY_NAME] for l in libraries)
     assert all(not l.is_for_technology(other) for l in libraries for other in ("", "JNU_MWP_SOI_PDK", "GSiP", "EBeam"))
     assert window.menu().action(menu.ROOT_MENU).title == "JNU_MWP_TFLN_PDK V1.1"
@@ -48,7 +48,7 @@ try:
     window.menu().insert_item(menu.ROOT_MENU + ".libraries.end", "tfln_overview_300_125", retired_action)
     menu._ACTIONS[retired_key] = retired_action
     menu.register_menu()
-    assert retired_key not in menu._ACTIONS and len(menu._ACTIONS) == 23
+    assert retired_key not in menu._ACTIONS and len(menu._ACTIONS) == 24
     assert menu._ACTIONS[key].shortcut == "Ctrl+Alt+T"
     view = actions.new_layout()
     print("STAGE new layout", flush=True)
@@ -94,7 +94,7 @@ try:
     assert total == 108
     print("STAGE reload", flush=True)
     actions.reload_pdk()
-    assert len(menu._ACTIONS) == 23 and menu._ACTIONS[key].shortcut == "Ctrl+Alt+T"
+    assert len(menu._ACTIONS) == 24 and menu._ACTIONS[key].shortcut == "Ctrl+Alt+T"
     # Native library refresh replaces instance handles; reacquire from layout.
     instances = list(top.each_inst())
     assert len(instances) == 24
@@ -122,12 +122,12 @@ try:
     print("DISPLAY", hex(prop.fill_color), prop.dither_pattern, flush=True)
     assert (prop.fill_color & 0xffffff) == 0xffae00 and prop.dither_pattern == 5
     report = {"status": "PASS", "engine": "native KLayout + SiEPIC", "edition": data["edition"],
-              "devices": rows, "ports": total, "libraries": 3, "menus": 23,
+              "devices": rows, "ports": total, "libraries": 3, "menus": 24,
               "process_scope": data["process_scope"],
               "checks": ["TFLN-only library filtering", "independent blackbox library", "single supported process overview", "placement dialog", "SiEPIC pins and components", "rotation and mirror", "reload", "legacy blackbox color migration"]}
     target = Path(globals().get("report_path", "native_ui_report.json"))
     target.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("NATIVE_VERIFY_PASS", data["edition"], "24 devices, 108 pins, three libraries, 23 menus", flush=True)
+    print("NATIVE_VERIFY_PASS", data["edition"], "24 devices, 108 pins, three libraries, 24 menus", flush=True)
     # Isolated verification layouts are intentionally unsaved; bypass save dialogs.
     os._exit(0)
 except Exception:

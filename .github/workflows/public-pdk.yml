@@ -31,3 +31,5 @@ jobs:
         run: python tools/verify_authorized_gds.py
       - name: Verify installer and local-file guards
         run: python tools/verify_installer.py
+      - name: Verify TFLN interface synchronization and layout tools
+        run: python tools/verify_tfln_sync.py

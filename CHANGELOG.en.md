@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-03
+
+- Added TFLN cell blocks, layer filtering, bend and spiral length reporting, path capacity markers, confirmed taper defaults and legacy PCell recovery. Added a TFLN layout API, local authorized source selection, startup update checks and incremental public interface generation.
+
 ## 2026-11-01 — Paperclip code maintenance
 
 - Share axis-aligned segment classification between paperclip variants and reuse bend-type normalization.

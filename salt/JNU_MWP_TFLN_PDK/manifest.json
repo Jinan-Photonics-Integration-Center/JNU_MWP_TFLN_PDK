@@ -3317,6 +3317,20 @@
       "name": "BlackBox",
       "definition": "公开黑盒占位主体；端口1/0直段向内0.2µm",
       "thickness_nm": null
+    },
+    {
+      "layer": 201,
+      "datatype": 0,
+      "name": "DeepTrench",
+      "definition": "深槽",
+      "thickness_nm": null
+    },
+    {
+      "layer": 202,
+      "datatype": 0,
+      "name": "KeepOut",
+      "definition": "单元覆盖与版图避让区",
+      "thickness_nm": null
     }
   ],
   "process_scope": {
