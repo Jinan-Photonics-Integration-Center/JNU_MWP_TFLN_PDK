@@ -55,6 +55,7 @@ def register_menu():
              ("layout", "make_pins", "为单元生成端口 / Make Pins for Cell", tool("make_pins_for_cell", "make_pins_for_cell")),
              ("layout", "cell_blocks", "生成单元覆盖框 / Generate Cell Blocks", tool("cell_blocks", "generate_cell_blocks")),
              ("layout", "layer_exclude", "排除图层 / Layer Exclude", tool("layer_exclude", "layer_exclude")),
+             ("layout", "replace_blackboxes", "黑盒替换为白盒 / Replace Blackboxes with Whiteboxes", tool("replace_blackboxes", "replace_blackboxes")),
              ("layout", "numerical_text", "数字文本阵列 / Numerical text array", tool("numerical_text_array", "numerical_text_array")),
              ("layout", "snap_components", "吸附器件 / Snap components", tool("snap_components", "snap_components")),
              ("drc", "edit_rules", "编辑 TFLN 设计规则 / JNU_MWP_TFLN_DRC", tool("drc", "open_drc_macro_editor")),

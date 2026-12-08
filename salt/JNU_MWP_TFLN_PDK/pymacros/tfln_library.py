@@ -48,11 +48,17 @@ class FixedTFLNLibrary(pya.Library):
         self.source_root = str(PDK_ROOT)
         from tfln_tools.authorized_gds import configured_sources, private_source
         configured = configured_sources(records)
-        authorized = 0
+        self.loaded_whiteboxes = set()
         for record in records:
             source = configured.get(record["cell_name"]) or private_source(record)
-            authorized += int(source is not None or _MANIFEST.get("edition") != "public-blackbox")
             copy_gds(self, record, source or PDK_ROOT / record["gds_relative"])
+            name = record["cell_name"]
+            cell = self.layout().cell(name)
+            if ((source or _MANIFEST.get("edition") == "local-authorized")
+                    and cell.bbox_per_layer(self.layout().layer(998, 0)).empty()
+                    and not cell.bbox_per_layer(self.layout().layer(1, 0)).empty()):
+                self.loaded_whiteboxes.add(name)
+        authorized = len(self.loaded_whiteboxes)
         kind = "黑盒库 / Blackbox Library"
         if authorized:
             kind = "授权白盒 / Authorized whiteboxes %d/%d" % (authorized, len(records))

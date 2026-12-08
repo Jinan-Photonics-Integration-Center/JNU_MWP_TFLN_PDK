@@ -35,7 +35,8 @@ try:
     data = actions.manifest()
     window = pya.Application.instance().main_window()
     assert window is not None
-    assert len(libraries) == 3 and len(menu._ACTIONS) == 24
+    assert len(libraries) == 3 and len(menu._ACTIONS) == 25
+    assert menu.ROOT_MENU + ".layout.tfln_replace_blackboxes" in menu._ACTIONS
     assert all(l.technologies() == [TECHNOLOGY_NAME] for l in libraries)
     assert all(not l.is_for_technology(other) for l in libraries for other in ("", "JNU_MWP_SOI_PDK", "GSiP", "EBeam"))
     assert window.menu().action(menu.ROOT_MENU).title == "JNU_MWP_TFLN_PDK V1.1"
@@ -48,7 +49,7 @@ try:
     window.menu().insert_item(menu.ROOT_MENU + ".libraries.end", "tfln_overview_300_125", retired_action)
     menu._ACTIONS[retired_key] = retired_action
     menu.register_menu()
-    assert retired_key not in menu._ACTIONS and len(menu._ACTIONS) == 24
+    assert retired_key not in menu._ACTIONS and len(menu._ACTIONS) == 25
     assert menu._ACTIONS[key].shortcut == "Ctrl+Alt+T"
     view = actions.new_layout()
     print("STAGE new layout", flush=True)
@@ -94,7 +95,7 @@ try:
     assert total == 108
     print("STAGE reload", flush=True)
     actions.reload_pdk()
-    assert len(menu._ACTIONS) == 24 and menu._ACTIONS[key].shortcut == "Ctrl+Alt+T"
+    assert len(menu._ACTIONS) == 25 and menu._ACTIONS[key].shortcut == "Ctrl+Alt+T"
     # Native library refresh replaces instance handles; reacquire from layout.
     instances = list(top.each_inst())
     assert len(instances) == 24
@@ -127,7 +128,7 @@ try:
               "checks": ["TFLN-only library filtering", "independent blackbox library", "single supported process overview", "placement dialog", "SiEPIC pins and components", "rotation and mirror", "reload", "legacy blackbox color migration"]}
     target = Path(globals().get("report_path", "native_ui_report.json"))
     target.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("NATIVE_VERIFY_PASS", data["edition"], "24 devices, 108 pins, three libraries, 24 menus", flush=True)
+    print("NATIVE_VERIFY_PASS", data["edition"], "24 devices, 108 pins, three libraries, 25 menus", flush=True)
     # Isolated verification layouts are intentionally unsaved; bypass save dialogs.
     os._exit(0)
 except Exception:

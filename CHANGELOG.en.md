@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-08
+
+- Added **Layout → Replace Blackboxes with Whiteboxes** for linked devices and matching static GDS cells. Replacement requires the corresponding installed whiteboxes, preserves instance placement and arrays, and can be undone in one step.
+
 ## 2026-12-03
 
 - Added TFLN cell blocks, layer filtering, bend and spiral length reporting, path capacity markers, confirmed taper defaults and legacy PCell recovery. Added a TFLN layout API, local authorized source selection, startup update checks and incremental public interface generation.
