@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-08
+
+- Added **Layout → Replace Blackboxes with Whiteboxes** for linked devices and matching static GDS cells. Replacement requires the corresponding installed whiteboxes, preserves instance placement and arrays, and can be undone in one step.
+
+## 2026-12-03
+
+- Added TFLN cell blocks, layer filtering, bend and spiral length reporting, path capacity markers, confirmed taper defaults and legacy PCell recovery. Added a TFLN layout API, local authorized source selection, startup update checks and incremental public interface generation.
+
+## 2026-11-01 — Paperclip code maintenance
+
+- Share axis-aligned segment classification between paperclip variants and reuse bend-type normalization.
+- Remove duplicate waveguide layer initialization and share parameter-state writes for bend and S-bend PCells.
+
+## 2026-10-31 — DRC deep-trench layer
+
+- Map the TFLN DRC deep-trench input to `LayerDeepTrench = input(201, 0)`.
+
 ## 2026-10-30 — Organization whitebox repository and installer
 
 - Transfer the whitebox library to Jinan-Photonics-Integration-Center, retaining private visibility and organization-member access.

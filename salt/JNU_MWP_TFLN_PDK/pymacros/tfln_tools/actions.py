@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 时间: 2026-10
+# 时间: 2026-12
 """TFLN 版图、器件库及只读参数菜单动作。"""
 import json
 import sys
@@ -23,7 +23,8 @@ def layer_map(layout):
     return {"technology_name": TECHNOLOGY_NAME, "dbu": layout.dbu,
             **{n: pya.LayerInfo(l, d) for n, l, d in (("Waveguide", 1, 0), ("Si", 1, 0),
              ("SiO2_Open", 3, 0), ("NiCr", 4, 0), ("Au", 5, 0), ("Dicing", 7, 0),
-             ("Text", 10, 0), ("PinRec", 1, 10), ("DevRec", 68, 0), ("PinRecM", 1, 11), ("FbrTgt", 81, 0))}}
+             ("Text", 10, 0), ("PinRec", 1, 10), ("DevRec", 68, 0), ("PinRecM", 1, 11), ("FbrTgt", 81, 0),
+             ("DeepTrench", 201, 0), ("KeepOut", 202, 0))}}
 
 
 def context():

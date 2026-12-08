@@ -17,5 +17,7 @@ from tfln_library import register_all
 register_all()
 from tfln_tools.menu import register_menu
 register_menu()
+from tfln_tools.startup_update import schedule_startup_update_check
+schedule_startup_update_check()
 </text>
 </klayout-macro>

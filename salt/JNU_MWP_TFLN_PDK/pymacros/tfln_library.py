@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 时间: 2026-10
+# 时间: 2026-12
 """加载便携式 TFLN 固定器件库；不依赖源 FSP 或其他 PDK。"""
 import json
 import sys
@@ -43,15 +43,27 @@ def copy_gds(library, record, path):
 class FixedTFLNLibrary(pya.Library):
     def __init__(self, process, records):
         super().__init__()
-        kind = "黑盒库 / Blackbox Library" if _MANIFEST.get("edition") == "public-blackbox" else "授权器件库 / Authorized Device Library"
-        self.description = "%s | JNU_MWP_TFLN_PDK %s | thickness/etch %s nm | %d devices" % (kind, VERSION, process.replace("_", "/"), len(records))
-        self.description += " | sidewall 63 deg"
         self.layout().dbu = 0.0001
         self.add_technology(TECHNOLOGY_NAME)
         self.source_root = str(PDK_ROOT)
+        from tfln_tools.authorized_gds import configured_sources, private_source
+        configured = configured_sources(records)
+        self.loaded_whiteboxes = set()
         for record in records:
-            from tfln_tools.authorized_gds import private_source
-            copy_gds(self, record, private_source(record) or PDK_ROOT / record["gds_relative"])
+            source = configured.get(record["cell_name"]) or private_source(record)
+            copy_gds(self, record, source or PDK_ROOT / record["gds_relative"])
+            name = record["cell_name"]
+            cell = self.layout().cell(name)
+            if ((source or _MANIFEST.get("edition") == "local-authorized")
+                    and cell.bbox_per_layer(self.layout().layer(998, 0)).empty()
+                    and not cell.bbox_per_layer(self.layout().layer(1, 0)).empty()):
+                self.loaded_whiteboxes.add(name)
+        authorized = len(self.loaded_whiteboxes)
+        kind = "黑盒库 / Blackbox Library"
+        if authorized:
+            kind = "授权白盒 / Authorized whiteboxes %d/%d" % (authorized, len(records))
+        self.description = "%s | JNU_MWP_TFLN_PDK %s | thickness/etch %s nm | %d devices" % (kind, VERSION, process.replace("_", "/"), len(records))
+        self.description += " | sidewall 63 deg"
         # 仅按筛选后清单注册受支持的工艺组合。
         self.register("JNULib_TFLN_" + process)
 
@@ -109,6 +121,9 @@ def register_all(force_reload=False):
         result.append(library)
     if force_reload:
         # 先刷新独立几何模块，再用相同 Library 名称替换声明并刷新已有实例。
+        previous = sys.modules.get("tfln_pcell_core.taper_defaults")
+        if previous is not None:
+            previous.uninstall()
         for module in list(sys.modules):
             if module == "tfln_pcell_library" or module.startswith(("tfln_pcells", "tfln_pcell_core")):
                 sys.modules.pop(module, None)

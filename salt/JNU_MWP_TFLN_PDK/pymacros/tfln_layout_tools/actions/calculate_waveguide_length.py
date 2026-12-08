@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 # 创建者: Junyi Zhang
-# 时间: 2026-10
+# 时间: 2026-12
 
-"""显示波导按宽度汇总的长度与参数，复合波导排除 taper。"""
+"""显示波导、独立 90° 弯及普通 Spiral 的总长与参数。"""
 
 import math
 
@@ -13,12 +13,12 @@ from tfln_pcell_core.gui_state import exec_dialog_with_persisted_size
 from tfln_pcell_core.ui_language import LANGUAGE_ZH, active_language
 from tfln_pcell_core.waveguide_length import (
     WaveguideLengthError,
-    describe_selected_waveguides,
+    describe_selected_length_objects,
 )
 
 
 def _ui(english, chinese):
-    return chinese + "\n" + english
+    return chinese if active_language() == LANGUAGE_ZH else english
 
 
 def _format_parameter(value, unit=" µm"):
@@ -65,7 +65,7 @@ def _result_message(details):
     return "\n".join(lines)
 
 
-def _waveguide_detail_lines(details):
+def _waveguide_detail_lines(details, include_bends=False):
     """共用实例参数明细，确保总长与长度差界面显示相同参数。"""
     lines = []
     for index, item in enumerate(details, 1):
@@ -75,6 +75,13 @@ def _waveguide_detail_lines(details):
         lines.append((
             _ui("Length (excluding tapers): ", "长度（不含 taper）：") if composite else _ui("Length: ", "长度：")
         ) + _format_parameter(item["length_um"]))
+        if include_bends:
+            bends = item.get("bend_count")
+            lines.append(_ui("90° bends per copy: ", "单个副本的 90° 弯曲数：") + (
+                str(bends) if bends is not None else _ui("Unknown (route data not stored)", "未知（未保存路径数据）")
+            ))
+            if item.get("continuous_spiral_segments"):
+                lines.append(_ui("Continuous spiral arms per copy: %d", "单个副本的连续螺旋臂数：%d") % item["continuous_spiral_segments"])
         if item["copies"] > 1:
             lines.append(_ui("Copies: %d; subtotal: %.3f µm", "副本数量：%d；小计：%.3f µm") % (
                 item["copies"], item["total_length_um"],
@@ -93,13 +100,20 @@ def _waveguide_detail_lines(details):
             lines.append(_ui("Excluded taper length: ", "已排除的 taper 长度：") + _format_parameter(item["excluded_taper_length_um"]))
         else:
             lines.append(_ui("Waveguide width: ", "波导宽度：") + _format_parameter(params["width"]))
+        if item["kind"] in ("paperclip", "archimedean", "bend90"):
+            lines.append(_ui("Device type: ", "器件类型：") + {
+                "paperclip": _ui("Paperclip Spiral", "回形针 Spiral"),
+                "archimedean": _ui("Archimedean Spiral", "阿基米德 Spiral"),
+                "bend90": _ui("90° Bend", "独立 90° 弯曲波导"),
+            }[item["kind"]])
         bend = params["bend_type"]
         bend_label = {
             "Circular": _ui("Circular", "圆弧（Circular）"),
             "Bezier": _ui("Bezier", "贝塞尔（Bezier）"),
             "Euler": _ui("Euler", "欧拉（Euler）"),
         }.get(bend, _ui("Not stored", "未保存"))
-        lines.append(_ui("Bend type: ", "弯曲类型：") + bend_label)
+        bend_title = _ui("Center bend type: ", "中心弯曲类型：") if item["kind"] == "archimedean" else _ui("Bend type: ", "弯曲类型：")
+        lines.append(bend_title + bend_label)
         if bend in ("Circular", "Bezier"):
             lines.append(_ui("Bend radius R: ", "弯曲半径 R：") + _format_parameter(params["radius"]))
         if bend == "Bezier":
@@ -131,9 +145,11 @@ def _show_results(title, message, dialog_key="calculate_waveguide_length"):
     output.setPlainText(message)
     layout.addWidget(output)
     close = pya.QPushButton(_ui("Close", "关闭"), dialog)
-    close.clicked.connect(dialog.accept)
+    close.setObjectName("waveguide_length_close")
+    # clicked 携带 checked 参数，原生 accept 不接受该参数。
+    close.clicked.connect(lambda _checked=False: dialog.accept())
     layout.addWidget(close)
-    exec_dialog_with_persisted_size(dialog, dialog_key, (800, 520))
+    exec_dialog_with_persisted_size(dialog, dialog_key, (800, 520), center_right=True)
 
 
 def calculate_waveguide_length():
@@ -141,26 +157,32 @@ def calculate_waveguide_length():
     title = _ui("Calculate Waveguide Length", "计算波导长度")
     try:
         view, _layout, _cell = _active_context()
-        details = describe_selected_waveguides(
+        details = describe_selected_length_objects(
             view.object_selection, _value(view, "active_cellview_index")
         )
     except WaveguideLengthError as error:
         messages = {
+            "composite_spiral": _ui(
+                "The selection contains a composite-width Spiral. The entire calculation was cancelled.\n"
+                "No partial total was calculated. Deselect composite-width Spirals and try again.",
+                "选择中包含复合宽度 Spiral，已取消整次计算，不显示部分总长。\n"
+                "请取消选中复合宽度 Spiral 后重试。",
+            ),
             "empty": _ui(
-                "Select one or more Waveguide or Composite_Waveguide instances first.",
-                "请先选中一个或多个单宽度或复合宽度 Waveguide 实例。",
+                "Select Waveguide, Composite_Waveguide, Pcell_Bend_90deg, Paperclip Spiral or Archimedean Spiral instances first.",
+                "请先选中 Waveguide、复合宽度 Waveguide、Pcell_Bend_90deg、普通回形针或阿基米德 Spiral 实例。",
             ),
             "unsupported": _ui(
-                "Only Waveguide and Composite_Waveguide instances are supported.\n"
+                "Only Waveguide, Composite_Waveguide, Pcell_Bend_90deg, Paperclip Spiral and Archimedean Spiral instances are supported.\n"
                 "The selection contains another object, so no total was calculated.",
-                "只支持单宽度和复合宽度 Waveguide 实例。\n"
+                "只支持 Waveguide、复合宽度 Waveguide、Pcell_Bend_90deg、普通回形针和阿基米德 Spiral 实例。\n"
                 "选择中包含其他对象，已停止计算；请仅选中波导后重试。",
             ),
             "missing_length": _ui(
-                "A selected Waveguide has missing or ambiguous length data.\n"
-                "No total was calculated. Regenerate that Waveguide and try again.",
-                "选中的 Waveguide 缺少有效长度数据或存在重复长度标注，已停止计算。\n"
-                "请重新生成该波导后重试。",
+                "A selected waveguide, 90° Bend or Spiral has missing or ambiguous actual length data.\n"
+                "No total was calculated. Regenerate that device and try again.",
+                "选中的波导、独立 90° 弯或 Spiral 缺少有效的实际长度数据或存在重复长度标注，已停止计算。\n"
+                "请重新生成该器件后重试。",
             ),
             "missing_profile": _ui(
                 "A composite Waveguide has incomplete or inconsistent path/width data.\n"

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # 创建者: Junyi Zhang
-# 时间: 2026-10
+# 时间: 2026-12
 
 """注册内部波导 PCell，并恢复 GUI 首开 GDS 时因注册过晚而展开的 cell。"""
 
@@ -16,10 +16,16 @@ import pya
 from tfln_pcell_core.ui_language import localize_pcell_declaration
 from tfln_pcell_core.waveguide_variant_names import normalize_local_waveguide_names
 from tfln_pcell_core.common import RAW_PATH_GDS_PROPERTY, RAW_PATH_PROPERTY
+from tfln_pcell_core.pcell_geometry import layout_geometry_equal, geometry_snapshot
+from tfln_pcell_core.legacy_local_pcells import (
+    legacy_local_cells, pcell_context_key, restore_legacy_local_pcells,
+    prepare_pcell_recovery, apply_pcell_recovery, discard_prepared_pcells,
+)
 
 
 INTERNAL_WAVEGUIDE_PCELL_NAMES = ("TFLN_Waveguide", "TFLN_Composite_Waveguide")
 _STATE_KEY = "_jnu_tfln_internal_waveguide_registry_state"
+_RECOVERY_GENERATION = object()
 _REGISTRATION_STATE = getattr(builtins, _STATE_KEY, None)
 if _REGISTRATION_STATE is None:
     _REGISTRATION_STATE = {
@@ -37,6 +43,9 @@ else:
     _REGISTRATION_STATE.setdefault("main_window_hooks", [])
     _REGISTRATION_STATE.setdefault("main_window_timers", [])
     _REGISTRATION_STATE.setdefault("pending_repairs", [])
+_REGISTRATION_STATE.setdefault("incompatible_snapshots", [])
+_REGISTRATION_STATE.setdefault("memory_recovery_attempts", [])
+_REGISTRATION_STATE.setdefault("current_view_hooks", [])
 
 
 def _property_or_call(obj, name, *args):
@@ -132,6 +141,10 @@ def _has_unrecognized_waveguides(layout):
     for cell in layout.each_cell():
         if cell.is_pcell_variant():
             continue
+        # 旧 GDS 可能只有 PCell 上下文，没有恢复属性，实际 cell 也可能被重命名。
+        # cold proxy 的 basic_name 仍保留声明名，可识别这一类跨文件复制风险。
+        if cell.is_proxy() and cell.basic_name() in INTERNAL_WAVEGUIDE_PCELL_NAMES:
+            return True
         name = str(cell.name)
         if not any(name == base or name.startswith(base + "_")
                    for base in INTERNAL_WAVEGUIDE_PCELL_NAMES):
@@ -159,15 +172,75 @@ def _clean_unrecognized_file_layouts(view):
             filename = str(_property_or_call(cellview, "filename") or "")
             if (layout is not None and filename and os.path.isfile(filename)
                     and not _property_or_call(cellview, "is_dirty")
-                    and _has_unrecognized_waveguides(layout)):
+                    and (_has_unrecognized_waveguides(layout) or legacy_local_cells(layout))):
                 layouts.append(layout)
         except Exception:
             continue
     return layouts
 
 
+def _recovery_cell_names(layout, preview):
+    """冷代理可能被读入器改回声明名，按上下文参数匹配预览中的真实 variant。"""
+    candidates = {}
+    for cell in preview.each_cell():
+        if cell.is_proxy():
+            candidates.setdefault(pcell_context_key(cell), []).append(cell)
+    names = {}
+    for cell in layout.each_cell():
+        if cell.is_proxy():
+            matches = candidates.get(pcell_context_key(cell), [])
+            if len(matches) == 1:
+                names[cell.name] = matches[0].name
+    return names
+
+
+def _recover_current_memory(view, cellview, layout):
+    """修复当前内存而不重读磁盘；自动 cleanup 和真正未保存的编辑均可保留。"""
+    version = (layout, _RECOVERY_GENERATION)
+    if version in _REGISTRATION_STATE["memory_recovery_attempts"]:
+        return True
+    if _property_or_call(view, "is_transacting") or _property_or_call(layout, "under_construction"):
+        return True
+    before = geometry_snapshot(layout)
+    selected = _property_or_call(cellview, "cell")
+    selected_index = selected.cell_index() if selected is not None else None
+    planned = prepare_pcell_recovery(layout, _declaration_factories())
+    if not planned:
+        _REGISTRATION_STATE["memory_recovery_attempts"].append(version)
+        return False
+    started = False
+    try:
+        view.transaction("JNU restore missing PCell references")
+        started = True
+        apply_pcell_recovery(layout, planned)
+        names = {old_name: new_name for _old, _new, old_name, new_name in planned}
+        if not layout_geometry_equal(before, layout, names):
+            raise RuntimeError("PCell recovery would change existing in-memory geometry or hierarchy.")
+        view.commit()
+        started = False
+        for old_index, new_index, _old_name, _new_name in planned:
+            if selected_index == old_index:
+                cellview.set_cell(new_index)
+                break
+    except BaseException:
+        if started:
+            view.cancel()
+        discard_prepared_pcells(layout, planned)
+        raise
+    _REGISTRATION_STATE["memory_recovery_attempts"].append(version)
+    # 用户撤销恢复后不自动重做；重新打开文件或明确热重载后再允许恢复。
+    _REGISTRATION_STATE["memory_recovery_attempts"] = _REGISTRATION_STATE["memory_recovery_attempts"][-64:]
+    print("JNU TFLN PDK: restored %d PCell references in memory without reloading the file." % len(planned))
+    return True
+
+
 def _recover_loaded_view(view):
     """首开 GDS 时若声明注册晚于解析，则从磁盘重读并恢复真实 PCell。"""
+    try:
+        _declaration_factories()
+    except ImportError:
+        # 黑盒包没有生成器，保留文件缓存，不反复尝试无法完成的重新生成。
+        return
     try:
         count = int(_property_or_call(view, "cellviews"))
     except Exception:
@@ -177,13 +250,22 @@ def _recover_loaded_view(view):
             cellview = _property_or_call(view, "cellview", index)
             layout = _property_or_call(cellview, "layout")
             filename = str(_property_or_call(cellview, "filename") or "")
-            if (layout is None or not filename or not os.path.isfile(filename)
-                    or _property_or_call(cellview, "is_dirty")
-                    or not _has_unrecognized_waveguides(layout)):
+            if (layout is None or not (_has_unrecognized_waveguides(layout) or legacy_local_cells(layout))):
+                continue
+            if legacy_local_cells(layout) and pya.Library.library_by_name("JNULib_TFLN_pcell", "JNU_MWP_TFLN_PDK") is None:
+                # early autorun 尚未加载公开库时，留到普通 autorun 完成后再恢复。
+                continue
+            if _recover_current_memory(view, cellview, layout):
+                continue
+            # 无上下文、只有旧恢复属性的普通 cell 仍采用干净文件快照的兜底流程。
+            if not filename or not os.path.isfile(filename) or _property_or_call(cellview, "is_dirty"):
                 continue
 
             # 固定一次文件快照；用户同时保存 GDS 时不让两次读取拿到不同版本。
             before = os.stat(filename)
+            version = (layout, filename, before.st_size, before.st_mtime_ns, _RECOVERY_GENERATION)
+            if version in _REGISTRATION_STATE["incompatible_snapshots"]:
+                continue
             with tempfile.TemporaryDirectory(prefix="jnu_waveguide_open_") as directory:
                 snapshot = str(Path(directory) / Path(filename).name)
                 shutil.copyfile(filename, snapshot)
@@ -193,8 +275,17 @@ def _recover_loaded_view(view):
 
                 # 先在临时 Layout 中验证源文件能恢复 PCell，再替换当前视图中的普通 cell。
                 preview = pya.Layout()
+                preview.technology_name = layout.technology_name
                 ensure_internal_waveguide_pcells(preview)
                 preview.read(snapshot)
+                restore_legacy_local_pcells(preview)
+                names = _recovery_cell_names(layout, preview)
+                if not layout_geometry_equal(layout, preview, names):
+                    # 同一文件版本只拒绝一次；文件更新或模块重载后再允许重新检查。
+                    _REGISTRATION_STATE["incompatible_snapshots"].append(version)
+                    _REGISTRATION_STATE["incompatible_snapshots"] = _REGISTRATION_STATE["incompatible_snapshots"][-32:]
+                    print("JNU TFLN PDK: kept cached geometry; current PCells differ from saved layout.")
+                    continue
                 ensure_internal_waveguide_pcells(preview)
                 if _has_unrecognized_waveguides(preview):
                     continue
@@ -211,7 +302,13 @@ def _recover_loaded_view(view):
                     layout.clear()
                     ensure_internal_waveguide_pcells(layout)
                     layout.read(snapshot)
+                    restored_legacy = restore_legacy_local_pcells(layout)
                     ensure_internal_waveguide_pcells(layout)
+                    if legacy_local_cells(layout):
+                        _REGISTRATION_STATE["incompatible_snapshots"].append(version)
+                        _REGISTRATION_STATE["incompatible_snapshots"] = _REGISTRATION_STATE["incompatible_snapshots"][-32:]
+                    if restored_legacy:
+                        print("JNU TFLN PDK: restored %d legacy local PCells in memory; source file unchanged." % len(restored_legacy))
                     restored = layout.cell(selected_name) if selected_name else None
                     if restored is not None:
                         cellview.set_cell(restored.cell_index())
@@ -224,7 +321,7 @@ def _recover_loaded_view(view):
                         cellview.set_cell(restored.cell_index())
                     raise
         except Exception as error:
-            print("JNU MWP PDK: Waveguide GDS recovery failed: %s" % error)
+            print("JNU TFLN PDK: Waveguide GDS recovery failed: %s" % error)
             continue
 
 
@@ -341,14 +438,15 @@ def _on_view_created(main_window, *args):
 
 def _dynamic_attach_all_views(main_window):
     """周期扫描主窗口中的视图，作为 KLayout 视图事件的兼容保护。"""
+    from tfln_tools.blackbox_display import refresh_blackbox_display
+
     module = importlib.import_module(
         "tfln_pcell_core.internal_waveguide_registry"
     )
     for view in module._main_window_views(main_window):
         module.attach_view(view)
-        cv = view.active_cellview()
-        if cv.is_valid() and cv.technology == "JNU_MWP_TFLN_PDK":
-            from tfln_tools.blackbox_display import refresh_blackbox_display
+        cellview = view.active_cellview()
+        if cellview.is_valid() and cellview.technology == "JNU_MWP_TFLN_PDK":
             refresh_blackbox_display(view)
 
 
@@ -380,6 +478,11 @@ def install_internal_waveguide_registration(main_window=None):
         callback = lambda *args, __window=main_window: _on_view_created(__window, *args)
         main_window.on_view_created(callback)
         _remember_hook(main_window, callback, "main_window_hooks")
+    if not _has_hook(main_window, "current_view_hooks"):
+        # 其他插件可能替换新视图内的单一事件回调；视图切换后再次同步注册。
+        callback = lambda *args, __window=main_window: _dynamic_attach_all_views(__window)
+        main_window.on_current_view_changed(callback)
+        _remember_hook(main_window, callback, "current_view_hooks")
     _install_view_sync_timer(main_window)
     return registered
 

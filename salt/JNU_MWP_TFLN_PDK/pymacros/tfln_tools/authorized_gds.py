@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 时间: 2026-10
+# 时间: 2026-12
 """把用户提供的授权 GDS 安装到独立私有目录，不写入公开克隆。"""
 import json
 import math
@@ -16,6 +16,37 @@ def private_root():
     except AttributeError:
         location = os.environ.get("KLAYOUT_HOME") or Path.home() / "KLayout"
     return Path(str(location)) / "jnu_private" / "JNU_MWP_TFLN_PDK"
+
+
+def configured_sources(records):
+    """逐次加载时从本机配置读取器件，只有名称、端口和白盒类型匹配才采用。"""
+    config = private_root().parents[1] / "jnu_tfln_whitebox_source.json"
+    if not config.is_file():
+        return {}
+    try:
+        folder = Path(json.loads(config.read_text(encoding="utf-8-sig"))["gds_directory"])
+        if not folder.is_absolute() or not folder.is_dir():
+            raise ValueError("无效目录")
+        folder = folder.resolve()
+        sources = {}
+        for record in records:
+            name = record["cell_name"]
+            path = (folder / (name + ".gds")).resolve()
+            if path.parent != folder or not path.is_file():
+                raise ValueError("缺少清单器件")
+            layout = pya.Layout()
+            layout.read(str(path))
+            cell = layout.top_cell()
+            if cell is None or cell.name != name or not cell.bbox_per_layer(layout.layer(998, 0)).empty():
+                raise ValueError("器件与白盒清单不符")
+            if cell.bbox_per_layer(layout.layer(1, 0)).empty():
+                raise ValueError("缺少波导图形")
+            validate_ports(layout, cell, record)
+            sources[name] = path
+        return sources
+    except (OSError, TypeError, KeyError, ValueError, RuntimeError, AssertionError):
+        print("TFLN: 白盒源目录验证失败，使用已安装器件 / Invalid source, using installed devices.")
+        return {}
 
 
 def private_source(record):
@@ -37,9 +68,11 @@ def private_source(record):
 
 def validate_ports(layout, cell, record):
     paths = [s.path for s in cell.shapes(layout.layer(1, 10)).each() if s.is_path()]
-    labels = {s.text.string for s in cell.shapes(layout.layer(1, 10)).each() if s.is_text()}
+    labels = [(s.text.string, s.text.trans.disp.x, s.text.trans.disp.y)
+              for s in cell.shapes(layout.layer(1, 10)).each() if s.is_text()]
     expected = record["pins"]
-    assert len(paths) == len(expected) and labels == {p["name"] for p in expected}, "PinRec 端口数量或名称不匹配"
+    expected_labels = [(pin["name"], *(round(v / layout.dbu) for v in pin["center_um"])) for pin in expected]
+    assert len(paths) == len(expected) and sorted(labels) == sorted(expected_labels), "PinRec 端口名称或位置不匹配"
     actual = set()
     for path in paths:
         points = list(path.each_point())

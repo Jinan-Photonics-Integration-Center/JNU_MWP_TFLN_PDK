@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # 创建者: Junyi Zhang
-# 时间: 2026-10
+# 时间: 2026-12
 
 """
 KLayout GUI 宏脚本：Layer Exclude。
@@ -38,6 +38,8 @@ KEEP_LAYER_SPECS = [
     ("SiO2_Open", 3, 0, "SiO₂ 湿法开窗 / Oxide opening"),
     ("NiCr", 4, 0, "NiCr 电极 200 nm / Electrode"),
     ("Au", 5, 0, "Au 电极 1 µm / Electrode"),
+    ("DeepTrench", 201, 0, "深槽 / Deep trench"),
+    ("KeepOut", 202, 0, "避让区 / Keep out"),
     ("Dicing", 7, 0, "划片标记 / Dicing marks"),
     ("Text", 10, 0, "文字 / Annotations"),
     ("PinRec", 1, 10, "光学端口 / Optical ports"),
